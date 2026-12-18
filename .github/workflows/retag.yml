@@ -1,0 +1,60 @@
+name: Retag other.txt
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  retag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Retag nodes
+        run: |
+          python3 - <<'EOF'
+          import base64, json, re, urllib.parse
+          from pathlib import Path
+
+          TAG = "[v2rayNplus]"
+          path = Path("other.txt")
+          lines = path.read_text(encoding="utf-8").splitlines()
+
+          def flag_from_text(s: str) -> str:
+              s = urllib.parse.unquote(s)
+              flags = re.findall(r"[\U0001F1E6-\U0001F1FF]{2}", s)
+              return flags[-1] if flags else ""
+
+          seen, out = set(), []
+          for line in lines:
+              s = line.strip()
+              if not s or s in seen:
+                  continue
+              seen.add(s)
+              try:
+                  if s.startswith("vmess://"):
+                      raw = s[8:]
+                      data = json.loads(base64.b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8", "ignore"))
+                      fl = flag_from_text(data.get("ps", ""))
+                      data["ps"] = f"{TAG} {fl}".strip()
+                      enc = base64.b64encode(json.dumps(data, ensure_ascii=False).encode()).decode()
+                      out.append("vmess://" + enc)
+                  else:
+                      base, frag = (s.split("#", 1) + [""])[:2]
+                      fl = flag_from_text(frag)
+                      new_frag = f"{TAG} {fl}".strip()
+                      out.append(f"{base}#{urllib.parse.quote(new_frag)}")
+              except Exception:
+                  continue
+
+          path.write_text("\n".join(out) + "\n", encoding="utf-8")
+          EOF
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add other.txt
+          git diff --staged --quiet || (git commit -m "chore: retag other.txt" && git push)
