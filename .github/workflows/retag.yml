@@ -16,12 +16,12 @@ jobs:
       - name: Retag nodes
         run: |
           python3 - <<'EOF'
-          import base64, json, re, urllib.parse
+          import base64, copy, json, re, urllib.parse
           from pathlib import Path
           from collections import defaultdict
 
           TAG = "[v2rayNplus]"
-          BANNER_TEXT = f"{TAG} | 🗓️ Daily Update | هر روز ↻ لیست را آپدیت کنید | 🎁 Free"
+          BANNER_TEXT = f"{TAG} | Daily Update | هر روز لیست را آپدیت کنید | Free"
           path = Path("other.txt")
           if not path.exists():
               raise SystemExit("ERROR: other.txt not found")
@@ -29,42 +29,16 @@ jobs:
           lines = path.read_text(encoding="utf-8").splitlines()
 
           COUNTRY_NAMES = {
-              "DE": "Germany",
-              "US": "United States",
-              "NL": "Netherlands",
-              "GB": "United Kingdom",
-              "FR": "France",
-              "FI": "Finland",
-              "SE": "Sweden",
-              "TR": "Turkey",
-              "AE": "UAE",
-              "SG": "Singapore",
-              "JP": "Japan",
-              "CA": "Canada",
-              "IR": "Iran",
-              "CH": "Switzerland",
-              "AT": "Austria",
-              "IT": "Italy",
-              "ES": "Spain",
-              "PL": "Poland",
-              "NO": "Norway",
-              "RU": "Russia",
-              "IN": "India",
-              "KR": "South Korea",
-              "HK": "Hong Kong",
-              "TW": "Taiwan",
-              "AU": "Australia",
-              "BR": "Brazil",
+              "DE": "Germany", "US": "United States", "NL": "Netherlands",
+              "GB": "United Kingdom", "FR": "France", "FI": "Finland",
+              "SE": "Sweden", "TR": "Turkey", "AE": "UAE", "SG": "Singapore",
+              "JP": "Japan", "CA": "Canada", "IR": "Iran", "CH": "Switzerland",
+              "AT": "Austria", "IT": "Italy", "ES": "Spain", "PL": "Poland",
+              "NO": "Norway", "RU": "Russia", "IN": "India", "KR": "South Korea",
+              "HK": "Hong Kong", "TW": "Taiwan", "AU": "Australia", "BR": "Brazil",
           }
 
-          BANNER_KEYWORDS = (
-              "daily update",
-              "آپدیت کنید",
-              "لیست را آپدیت",
-              "dec30",
-              "dey",
-              "free",
-          )
+          BANNER_KEYWORDS = ("daily update", "آپدیت کنید", "لیست را آپدیت", "dec30", "dey", "free")
 
           def is_banner(text: str) -> bool:
               t = urllib.parse.unquote(text or "").lower()
@@ -90,18 +64,20 @@ jobs:
                   json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
               ).decode("ascii")
 
-          def set_banner_label(kind: str, payload, label: str) -> str:
+          def make_banner_line(item) -> str:
+              kind, payload = item
               if kind == "vmess":
-                  payload["ps"] = label
-                  return encode_vmess(payload)
-              return f"{payload}#{urllib.parse.quote(label, safe='[]| 🗓️↻🎁')}"
+                  d = copy.deepcopy(payload)
+                  d["ps"] = BANNER_TEXT
+                  return encode_vmess(d)
+              return f"{payload}#{urllib.parse.quote(BANNER_TEXT, safe='[]')}"
 
           seen = set()
           banners = []
           with_country = []
           without_country = []
           raw_kept = []
-          first_valid_node = None
+          first_node = None
 
           for line in lines:
               s = line.strip()
@@ -113,8 +89,8 @@ jobs:
                   if s.startswith("vmess://"):
                       data = decode_vmess(s[8:])
                       ps = str(data.get("ps", "")).strip()
-                      if first_valid_node is None:
-                          first_valid_node = ("vmess", dict(data))
+                      if first_node is None:
+                          first_node = ("vmess", copy.deepcopy(data))
                       if is_banner(ps):
                           banners.append(("vmess", data))
                       else:
@@ -127,8 +103,8 @@ jobs:
                   else:
                       base, frag = (s.split("#", 1) + [""])[:2]
                       frag_dec = urllib.parse.unquote(frag or "").strip()
-                      if first_valid_node is None:
-                          first_valid_node = ("other", base)
+                      if first_node is None:
+                          first_node = ("other", base)
                       if is_banner(frag_dec):
                           banners.append(("other", base))
                       else:
@@ -145,11 +121,9 @@ jobs:
           with_country.sort(key=lambda x: x[0])
 
           out = []
-          # همیشه دقیقاً یک خط بنر در صدر لیست (از اولین بنر یا اولین نود سالم)
-          banner_source = banners[0] if banners else first_valid_node
-          if banner_source:
-              b_kind, b_payload = banner_source
-              out.append(set_banner_label(b_kind, b_payload, BANNER_TEXT))
+          banner_src = banners[0] if banners else first_node
+          if banner_src:
+              out.append(make_banner_line(banner_src))
 
           counts = defaultdict(int)
           for code, fl, kind, payload in with_country:
@@ -172,12 +146,8 @@ jobs:
 
           out.extend(raw_kept)
 
-          content = ("\n".join(out) + "\n") if out else ""
-          path.write_text(content, encoding="utf-8")
-          print(
-              f"OK: banner_in_file={len(banners)}, banner_used={'1' if banner_source else '0'}, "
-              f"countries={len(with_country)}, global={len(without_country)}, kept={len(raw_kept)}"
-          )
+          path.write_text(("\n".join(out) + "\n") if out else "", encoding="utf-8")
+          print(f"OK: banners_found={len(banners)}, banner_built={'yes' if banner_src else 'no'}, total_out={len(out)}")
           EOF
       - name: Commit changes
         run: |
