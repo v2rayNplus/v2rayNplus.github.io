@@ -21,6 +21,7 @@ jobs:
           from collections import defaultdict
 
           TAG = "[v2rayNplus]"
+          BANNER_TEXT = f"{TAG} | 🗓️ Daily Update | هر روز ↻ لیست را آپدیت کنید | 🎁 Free"
           path = Path("other.txt")
           if not path.exists():
               raise SystemExit("ERROR: other.txt not found")
@@ -82,6 +83,12 @@ jobs:
                   json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
               ).decode("ascii")
 
+          def set_banner_label(kind: str, payload, label: str) -> str:
+              if kind == "vmess":
+                  payload["ps"] = label
+                  return encode_vmess(payload)
+              return f"{payload}#{urllib.parse.quote(label, safe='[]| 🗓️↻🎁')}"
+
           seen = set()
           banners = []
           with_country = []
@@ -99,8 +106,7 @@ jobs:
                       data = decode_vmess(s[8:])
                       ps = str(data.get("ps", "")).strip()
                       if is_banner(ps):
-                          data["ps"] = ps if TAG in ps else f"{TAG} | {ps}"
-                          banners.append(encode_vmess(data))
+                          banners.append(("vmess", data))
                       else:
                           fl = flag_from_text(ps)
                           code = flag_to_code(fl)
@@ -112,8 +118,7 @@ jobs:
                       base, frag = (s.split("#", 1) + [""])[:2]
                       frag_dec = urllib.parse.unquote(frag or "").strip()
                       if is_banner(frag_dec):
-                          new_frag = frag_dec if TAG in frag_dec else f"{TAG} | {frag_dec}"
-                          banners.append(f"{base}#{urllib.parse.quote(new_frag, safe='[]| ')}")
+                          banners.append(("other", base))
                       else:
                           fl = flag_from_text(frag_dec)
                           code = flag_to_code(fl)
@@ -125,14 +130,14 @@ jobs:
                   print(f"WARN: kept raw line due to parse error: {e}")
                   raw_kept.append(s)
 
-          # مرتب‌سازی بر اساس کد کشور تا هم‌کشورها کنار هم بیفتن
           with_country.sort(key=lambda x: x[0])
 
           out = []
-          # 1. اول بنرهای Daily Update
-          out.extend(banners)
+          # فقط اولین بنر می‌مونه و بقیه حذف می‌شن
+          if banners:
+              b_kind, b_payload = banners[0]
+              out.append(set_banner_label(b_kind, b_payload, BANNER_TEXT))
 
-          # 2. بعد نودهای دارای پرچم با شماره‌گذاری هوشمند
           counts = defaultdict(int)
           for code, fl, kind, payload in with_country:
               counts[code] += 1
@@ -144,7 +149,6 @@ jobs:
               else:
                   out.append(f"{payload}#{urllib.parse.quote(label, safe='[]')}")
 
-          # 3. در آخر نودهای بدون پرچم
           for idx, (kind, payload) in enumerate(without_country, start=1):
               label = f"{TAG} Global #{idx}"
               if kind == "vmess":
@@ -153,12 +157,12 @@ jobs:
               else:
                   out.append(f"{payload}#{urllib.parse.quote(label, safe='[]')}")
 
-          # 4. خط‌های خرابِ نگه داشته شده (اگه باشه)
           out.extend(raw_kept)
 
           content = ("\n".join(out) + "\n") if out else ""
           path.write_text(content, encoding="utf-8")
-          print(f"OK: banners={len(banners)}, countries={len(with_country)}, global={len(without_country)}, kept={len(raw_kept)}")
+          dropped_banners = max(0, len(banners) - 1)
+          print(f"OK: banner={'1' if banners else '0'} (dropped={dropped_banners}), countries={len(with_country)}, global={len(without_country)}, kept={len(raw_kept)}")
           EOF
       - name: Commit changes
         run: |
