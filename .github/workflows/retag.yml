@@ -21,12 +21,56 @@ jobs:
 
           TAG = "[v2rayNplus]"
           path = Path("other.txt")
+          if not path.exists():
+              raise SystemExit("ERROR: other.txt not found")
+
           lines = path.read_text(encoding="utf-8").splitlines()
 
+          COUNTRY_NAMES = {
+              "DE": "Germany",
+              "US": "United States",
+              "NL": "Netherlands",
+              "GB": "United Kingdom",
+              "FR": "France",
+              "FI": "Finland",
+              "SE": "Sweden",
+              "TR": "Turkey",
+              "AE": "UAE",
+              "SG": "Singapore",
+              "JP": "Japan",
+              "CA": "Canada",
+              "IR": "Iran",
+              "CH": "Switzerland",
+              "AT": "Austria",
+              "IT": "Italy",
+              "ES": "Spain",
+              "PL": "Poland",
+              "NO": "Norway",
+              "RU": "Russia",
+              "IN": "India",
+              "KR": "South Korea",
+              "HK": "Hong Kong",
+              "TW": "Taiwan",
+              "AU": "Australia",
+              "BR": "Brazil",
+          }
+
           def flag_from_text(s: str) -> str:
-              s = urllib.parse.unquote(s)
+              s = urllib.parse.unquote(s or "")
               flags = re.findall(r"[\U0001F1E6-\U0001F1FF]{2}", s)
               return flags[-1] if flags else ""
+
+          def format_tag(flag: str) -> str:
+              if not flag:
+                  return TAG
+              code = "".join(chr(ord(ch) - 0x1F1E6 + ord("A")) for ch in flag)
+              country = COUNTRY_NAMES.get(code, code)
+              return f"{TAG} {flag} {country}"
+
+          def decode_vmess(raw: str) -> dict:
+              raw = raw.strip().replace("-", "+").replace("_", "/")
+              padded = raw + "=" * (-len(raw) % 4)
+              return json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
 
           seen, out = set(), []
           for line in lines:
@@ -36,21 +80,24 @@ jobs:
               seen.add(s)
               try:
                   if s.startswith("vmess://"):
-                      raw = s[8:]
-                      data = json.loads(base64.b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8", "ignore"))
+                      data = decode_vmess(s[8:])
                       fl = flag_from_text(data.get("ps", ""))
-                      data["ps"] = f"{TAG} {fl}".strip()
-                      enc = base64.b64encode(json.dumps(data, ensure_ascii=False).encode()).decode()
+                      data["ps"] = format_tag(fl)
+                      enc = base64.b64encode(
+                          json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                      ).decode("ascii")
                       out.append("vmess://" + enc)
                   else:
                       base, frag = (s.split("#", 1) + [""])[:2]
                       fl = flag_from_text(frag)
-                      new_frag = f"{TAG} {fl}".strip()
-                      out.append(f"{base}#{urllib.parse.quote(new_frag)}")
-              except Exception:
-                  continue
+                      new_frag = format_tag(fl)
+                      out.append(f"{base}#{urllib.parse.quote(new_frag, safe='[]')}")
+              except Exception as e:
+                  print(f"WARN: kept raw line due to parse error: {e}")
+                  out.append(s)
 
-          path.write_text("\n".join(out) + "\n", encoding="utf-8")
+          content = ("\n".join(out) + "\n") if out else ""
+          path.write_text(content, encoding="utf-8")
           EOF
       - name: Commit changes
         run: |
