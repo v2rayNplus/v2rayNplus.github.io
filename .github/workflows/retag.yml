@@ -57,7 +57,14 @@ jobs:
               "BR": "Brazil",
           }
 
-          BANNER_KEYWORDS = ("daily update", "آپدیت کنید", "لیست را آپدیت", "free |")
+          BANNER_KEYWORDS = (
+              "daily update",
+              "آپدیت کنید",
+              "لیست را آپدیت",
+              "dec30",
+              "dey",
+              "free",
+          )
 
           def is_banner(text: str) -> bool:
               t = urllib.parse.unquote(text or "").lower()
@@ -94,6 +101,7 @@ jobs:
           with_country = []
           without_country = []
           raw_kept = []
+          first_valid_node = None
 
           for line in lines:
               s = line.strip()
@@ -105,6 +113,8 @@ jobs:
                   if s.startswith("vmess://"):
                       data = decode_vmess(s[8:])
                       ps = str(data.get("ps", "")).strip()
+                      if first_valid_node is None:
+                          first_valid_node = ("vmess", dict(data))
                       if is_banner(ps):
                           banners.append(("vmess", data))
                       else:
@@ -117,6 +127,8 @@ jobs:
                   else:
                       base, frag = (s.split("#", 1) + [""])[:2]
                       frag_dec = urllib.parse.unquote(frag or "").strip()
+                      if first_valid_node is None:
+                          first_valid_node = ("other", base)
                       if is_banner(frag_dec):
                           banners.append(("other", base))
                       else:
@@ -133,9 +145,10 @@ jobs:
           with_country.sort(key=lambda x: x[0])
 
           out = []
-          # فقط اولین بنر می‌مونه و بقیه حذف می‌شن
-          if banners:
-              b_kind, b_payload = banners[0]
+          # همیشه دقیقاً یک خط بنر در صدر لیست (از اولین بنر یا اولین نود سالم)
+          banner_source = banners[0] if banners else first_valid_node
+          if banner_source:
+              b_kind, b_payload = banner_source
               out.append(set_banner_label(b_kind, b_payload, BANNER_TEXT))
 
           counts = defaultdict(int)
@@ -161,8 +174,10 @@ jobs:
 
           content = ("\n".join(out) + "\n") if out else ""
           path.write_text(content, encoding="utf-8")
-          dropped_banners = max(0, len(banners) - 1)
-          print(f"OK: banner={'1' if banners else '0'} (dropped={dropped_banners}), countries={len(with_country)}, global={len(without_country)}, kept={len(raw_kept)}")
+          print(
+              f"OK: banner_in_file={len(banners)}, banner_used={'1' if banner_source else '0'}, "
+              f"countries={len(with_country)}, global={len(without_country)}, kept={len(raw_kept)}"
+          )
           EOF
       - name: Commit changes
         run: |
