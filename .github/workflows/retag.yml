@@ -18,6 +18,7 @@ jobs:
           python3 - <<'EOF'
           import base64, json, re, urllib.parse
           from pathlib import Path
+          from collections import defaultdict
 
           TAG = "[v2rayNplus]"
           path = Path("other.txt")
@@ -55,49 +56,109 @@ jobs:
               "BR": "Brazil",
           }
 
+          BANNER_KEYWORDS = ("daily update", "آپدیت کنید", "لیست را آپدیت", "free |")
+
+          def is_banner(text: str) -> bool:
+              t = urllib.parse.unquote(text or "").lower()
+              return any(k in t for k in BANNER_KEYWORDS)
+
           def flag_from_text(s: str) -> str:
               s = urllib.parse.unquote(s or "")
               flags = re.findall(r"[\U0001F1E6-\U0001F1FF]{2}", s)
               return flags[-1] if flags else ""
 
-          def format_tag(flag: str) -> str:
-              if not flag:
-                  return TAG
-              code = "".join(chr(ord(ch) - 0x1F1E6 + ord("A")) for ch in flag)
-              country = COUNTRY_NAMES.get(code, code)
-              return f"{TAG} {flag} {country}"
+          def flag_to_code(flag: str) -> str:
+              if len(flag) != 2:
+                  return ""
+              return "".join(chr(ord(ch) - 0x1F1E6 + ord("A")) for ch in flag)
 
           def decode_vmess(raw: str) -> dict:
               raw = raw.strip().replace("-", "+").replace("_", "/")
               padded = raw + "=" * (-len(raw) % 4)
               return json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
 
-          seen, out = set(), []
+          def encode_vmess(data: dict) -> str:
+              return "vmess://" + base64.b64encode(
+                  json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+              ).decode("ascii")
+
+          seen = set()
+          banners = []
+          with_country = []
+          without_country = []
+          raw_kept = []
+
           for line in lines:
               s = line.strip()
               if not s or s in seen:
                   continue
               seen.add(s)
+
               try:
                   if s.startswith("vmess://"):
                       data = decode_vmess(s[8:])
-                      fl = flag_from_text(data.get("ps", ""))
-                      data["ps"] = format_tag(fl)
-                      enc = base64.b64encode(
-                          json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-                      ).decode("ascii")
-                      out.append("vmess://" + enc)
+                      ps = str(data.get("ps", "")).strip()
+                      if is_banner(ps):
+                          data["ps"] = ps if TAG in ps else f"{TAG} | {ps}"
+                          banners.append(encode_vmess(data))
+                      else:
+                          fl = flag_from_text(ps)
+                          code = flag_to_code(fl)
+                          if code:
+                              with_country.append((code, fl, "vmess", data))
+                          else:
+                              without_country.append(("vmess", data))
                   else:
                       base, frag = (s.split("#", 1) + [""])[:2]
-                      fl = flag_from_text(frag)
-                      new_frag = format_tag(fl)
-                      out.append(f"{base}#{urllib.parse.quote(new_frag, safe='[]')}")
+                      frag_dec = urllib.parse.unquote(frag or "").strip()
+                      if is_banner(frag_dec):
+                          new_frag = frag_dec if TAG in frag_dec else f"{TAG} | {frag_dec}"
+                          banners.append(f"{base}#{urllib.parse.quote(new_frag, safe='[]| ')}")
+                      else:
+                          fl = flag_from_text(frag_dec)
+                          code = flag_to_code(fl)
+                          if code:
+                              with_country.append((code, fl, "other", base))
+                          else:
+                              without_country.append(("other", base))
               except Exception as e:
                   print(f"WARN: kept raw line due to parse error: {e}")
-                  out.append(s)
+                  raw_kept.append(s)
+
+          # مرتب‌سازی بر اساس کد کشور تا هم‌کشورها کنار هم بیفتن
+          with_country.sort(key=lambda x: x[0])
+
+          out = []
+          # 1. اول بنرهای Daily Update
+          out.extend(banners)
+
+          # 2. بعد نودهای دارای پرچم با شماره‌گذاری هوشمند
+          counts = defaultdict(int)
+          for code, fl, kind, payload in with_country:
+              counts[code] += 1
+              country = COUNTRY_NAMES.get(code, code)
+              label = f"{TAG} {fl} {country} #{counts[code]}"
+              if kind == "vmess":
+                  payload["ps"] = label
+                  out.append(encode_vmess(payload))
+              else:
+                  out.append(f"{payload}#{urllib.parse.quote(label, safe='[]')}")
+
+          # 3. در آخر نودهای بدون پرچم
+          for idx, (kind, payload) in enumerate(without_country, start=1):
+              label = f"{TAG} Global #{idx}"
+              if kind == "vmess":
+                  payload["ps"] = label
+                  out.append(encode_vmess(payload))
+              else:
+                  out.append(f"{payload}#{urllib.parse.quote(label, safe='[]')}")
+
+          # 4. خط‌های خرابِ نگه داشته شده (اگه باشه)
+          out.extend(raw_kept)
 
           content = ("\n".join(out) + "\n") if out else ""
           path.write_text(content, encoding="utf-8")
+          print(f"OK: banners={len(banners)}, countries={len(with_country)}, global={len(without_country)}, kept={len(raw_kept)}")
           EOF
       - name: Commit changes
         run: |
