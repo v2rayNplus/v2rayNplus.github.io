@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>v2rayNplus | Download Center</title>
     <style>
         :root { --bg: #000; --card: #1c1c1e; --text: #fff; --sub: #8e8e93; }
@@ -34,7 +34,7 @@
         .chevron { color: #48484a; font-size: 14px; }
 
         @media (orientation: landscape) {
-            .container { max-width: 500px; }
+            .container { max-width: 700px; }
             .header-title { margin-top: 0; }
         }
 
@@ -43,8 +43,8 @@
         body.ltr .chevron { transform: scaleX(-1); }
         
         .footer-info { text-align: center; margin-top: 20px; padding-bottom: 20px; }
-        .version-text { color: #222; font-size: 8px; font-weight: bold; margin-bottom: 2px; letter-spacing: 1px; }
-        .daily { color: #333; font-size: 10px; font-weight: bold; }
+        .version-text { color: #8e8e93; font-size: 8px; font-weight: bold; margin-bottom: 2px; letter-spacing: 1px; }
+        .daily { color: #636366; font-size: 10px; font-weight: bold; }
     </style>
 </head>
 <body class="rtl">
@@ -82,6 +82,7 @@ function changeLang(lang) {
         <div class="section">
             <span class="label">${t.android}</span>
             <div class="card-list">
+                <a href="https://github.com/v2rayNplus/vpnXclient/releases/download/v1.0.14/vpnXclient_1.0.14_arm64-v8a.apk" class="btn-item"><div class="icon-emoji">🦁</div><div class="item-name">vpnXclient</div><div class="chevron">❯</div></a>
                 <a href="https://github.com/2dust/v2rayNG/releases" class="btn-item"><div class="icon-emoji">📡</div><div class="item-name">v2rayNG</div><div class="chevron">❯</div></a>
                 <a href="https://github.com/hiddify/hiddify-next/releases" class="btn-item"><div class="icon-emoji">🚀</div><div class="item-name">${t.hid}</div><div class="chevron">❯</div></a>
                 <a href="https://play.google.com/store/apps/details?id=com.napsternetlabs.napsternetv" class="btn-item"><div class="icon-emoji">🎧</div><div class="item-name">${t.nap}</div><div class="chevron">❯</div></a>
